@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Unit Tests & Static Checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          ffmpeg -version | head -n 2
+          ffprobe -version | head -n 2
+
+      - name: Static syntax & skill integrity checks
+        run: |
+          python3 -m py_compile skills/broadcast-subtitles/scripts/subtitle_qc.py tests/test_subtitle_qc.py
+          bash -n install_skills.sh
+          test -f skills/broadcast-subtitles/SKILL.md
+          test -f skills/broadcast-subtitles/references/broadcast-subtitle-spec.md
+
+      - name: Run full unittest suite
+        run: python3 -m unittest discover -s tests -v
